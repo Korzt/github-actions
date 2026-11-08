@@ -1,0 +1,40 @@
+name: Self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sample-app:
+    uses: ./.github/workflows/python.yml
+    with:
+      working-directory: examples/python-app
+      publish-image: true
+    permissions:
+      contents: read
+      packages: write
+
+  low-coverage:
+    uses: ./.github/workflows/python.yml
+    with:
+      working-directory: examples/low-coverage
+      fail-on-gate: false
+
+  assert-low-coverage-fails:
+    needs: low-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Coverage gate caught the fixture
+        env:
+          PASSED: ${{ needs.low-coverage.outputs.coverage-passed }}
+          COVERAGE: ${{ needs.low-coverage.outputs.coverage }}
+        run: |
+          if [ "$PASSED" != "false" ]; then
+            echo "::error::Expected the coverage gate to fail, got coverage-passed='$PASSED' (coverage ${COVERAGE}%)"
+            exit 1
+          fi
+          echo "Gate failed as expected: coverage ${COVERAGE}%"

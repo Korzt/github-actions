@@ -1,0 +1,7 @@
+.coverage
+coverage.json
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+check.sh
+test_app.py

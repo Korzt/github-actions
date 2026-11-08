@@ -1,0 +1,114 @@
+name: Python CI
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        default: "3.12"
+      working-directory:
+        type: string
+        default: "."
+      install-command:
+        type: string
+        default: pip install -r requirements.txt
+      coverage-threshold:
+        type: number
+        default: 70
+      publish-image:
+        type: boolean
+        default: false
+      fail-on-gate:
+        type: boolean
+        default: true
+    outputs:
+      coverage:
+        description: Total line coverage, percent
+        value: ${{ jobs.test.outputs.coverage }}
+      coverage-passed:
+        description: Whether coverage met the threshold
+        value: ${{ jobs.test.outputs.coverage-passed }}
+
+# No permissions block: jobs use whatever the caller grants, so consumers that
+# don't publish images don't have to grant packages: write.
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ inputs.python-version }}
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    outputs:
+      coverage: ${{ steps.coverage.outputs.coverage }}
+      coverage-passed: ${{ steps.coverage.outputs.coverage-passed }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ inputs.python-version }}
+      - name: Install dependencies
+        run: ${{ inputs.install-command }}
+      - run: pip install pytest pytest-cov
+      - run: pytest --cov=. --cov-report=term --cov-report=json:coverage.json
+      - name: Check coverage
+        id: coverage
+        env:
+          THRESHOLD: ${{ inputs.coverage-threshold }}
+        run: |
+          python - <<'EOF'
+          import json, os
+          pct = json.load(open("coverage.json"))["totals"]["percent_covered"]
+          threshold = float(os.environ["THRESHOLD"])
+          passed = pct >= threshold
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"coverage={pct:.1f}\n")
+              out.write(f"coverage-passed={str(passed).lower()}\n")
+          print(f"Coverage {pct:.1f}% (threshold {threshold:g}%): {'pass' if passed else 'FAIL'}")
+          EOF
+      - name: Enforce coverage gate
+        if: inputs.fail-on-gate && steps.coverage.outputs.coverage-passed != 'true'
+        env:
+          COVERAGE: ${{ steps.coverage.outputs.coverage }}
+          THRESHOLD: ${{ inputs.coverage-threshold }}
+        run: |
+          echo "::error::Coverage ${COVERAGE}% is below the ${THRESHOLD}% threshold"
+          exit 1
+
+  image:
+    needs: [lint, test]
+    if: inputs.publish-image
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sha_tag="sha-${GITHUB_SHA::7}"
+          docker build -t "$image:main" -t "$image:$sha_tag" .
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "SHA_TAG=$sha_tag" >> "$GITHUB_ENV"
+      - name: Push to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:main"
+          docker push "$IMAGE:$SHA_TAG"

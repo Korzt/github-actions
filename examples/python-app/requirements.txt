@@ -1,0 +1,1 @@
+# No runtime dependencies; the service uses only the standard library.

@@ -1,0 +1,1 @@
+# Fixture: passes lint and tests, but coverage is well under 70%.
