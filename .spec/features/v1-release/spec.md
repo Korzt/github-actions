@@ -1,6 +1,7 @@
 # v1 release: spec
 
-Status: Draft, 2026-12-01. Not started.
+Status: In progress, 2026-12-01. §2 and §3 merged (#1). §1, §4 and the smoke workflow from
+§5 written, awaiting review. Tagging not done.
 
 ## Context
 
@@ -34,7 +35,8 @@ This spec covers only what this repo needs for that. Consumer-side work stays in
 ### 1. Release branch (depends on Open question 1)
 
 Decided 2026-12-01: `bone-edge-analysis` stays on `master`, so this repo must change
-before `v1`. Option A is out; choose B or C.
+before `v1`. Option A is out. **Chosen: Option B, with the moving tag named after the
+default branch** (`:main` here, `:master` for `bone-edge-analysis`). Open questions 1–2.
 
 - ~~**Option A: consumer renames to `main`.** No change here.~~ Rejected.
 - **Option B: push from the caller's default branch.** Replace the condition at
@@ -133,14 +135,12 @@ consumer's throwaway PR.
 
 ## Open questions (HUMAN)
 
-1. Release branch: B (caller's default branch) or C (input)? Option A was rejected on
-   2026-12-01: `bone-edge-analysis` stays on `master`.
-2. With Option B or C, what should the moving image tag be called: keep `:main`, or switch
-   to `:latest` or the branch name? Anything but `:main` changes `bone-edge-analysis`'s
-   spec too.
-3. How to pin tools: an input with a pinned default, or a fixed pin in the workflow?
-   (Epics recommend a fixed pin; an input can be added later without breaking anyone.)
-4. Add the lint-failure self-test for v1, or leave it as a follow-up?
+1. ~~Release branch: B (caller's default branch) or C (input)?~~ **B**, decided
+   2026-12-01. (Option A was rejected: `bone-edge-analysis` stays on `master`.)
+2. ~~What should the moving image tag be called?~~ **The default branch's name**, decided
+   2026-12-01. `bone-edge-analysis`'s image becomes `:master`, so its spec changes too.
+3. ~~How to pin tools?~~ **Fixed pins in the workflow** (done in #1).
+4. ~~Lint-failure self-test for v1?~~ **Yes** (done in #1).
 
 ## Order of work
 

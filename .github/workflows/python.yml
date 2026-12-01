@@ -20,7 +20,7 @@ on:
         type: number
         default: 70
       publish-image:
-        description: Build the Docker image, and push it to GHCR from main
+        description: Build the Docker image, and push it to GHCR on a push to the default branch
         type: boolean
         default: false
       fail-on-gate:
@@ -37,6 +37,9 @@ on:
       coverage-passed:
         description: Whether coverage met the threshold
         value: ${{ jobs.test.outputs.coverage-passed }}
+      image-pushed:
+        description: Whether the image was pushed to GHCR; false when publish-image is off
+        value: ${{ jobs.image.outputs.image-pushed || 'false' }}
 
 # No permissions block: jobs use whatever the caller grants, so consumers that
 # don't publish images don't have to grant packages: write.
@@ -143,20 +146,39 @@ jobs:
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
+    outputs:
+      image-pushed: ${{ steps.push-rule.outputs.push }}
     steps:
       - uses: actions/checkout@v5
+      # Push only on a push to the caller's default branch (main, master, ...),
+      # never on PRs or other branches.
+      - name: Decide push
+        id: push-rule
+        env:
+          PUSH: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          echo "push=$PUSH" >> "$GITHUB_OUTPUT"
+          echo "Push image: $PUSH (event: $GITHUB_EVENT_NAME, ref: $GITHUB_REF)"
       - name: Build image
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          # Moving tag named after the default branch; characters Docker
+          # doesn't allow in a tag (e.g. '/') become '-'.
+          branch_tag="${DEFAULT_BRANCH//[^a-zA-Z0-9_.-]/-}"
           sha_tag="sha-${GITHUB_SHA::7}"
-          docker build -t "$image:main" -t "$image:$sha_tag" .
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-          echo "SHA_TAG=$sha_tag" >> "$GITHUB_ENV"
+          docker build -t "$image:$branch_tag" -t "$image:$sha_tag" .
+          {
+            echo "IMAGE=$image"
+            echo "BRANCH_TAG=$branch_tag"
+            echo "SHA_TAG=$sha_tag"
+          } >> "$GITHUB_ENV"
       - name: Push to GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.push-rule.outputs.push == 'true'
         env:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:main"
+          docker push "$IMAGE:$BRANCH_TAG"
           docker push "$IMAGE:$SHA_TAG"

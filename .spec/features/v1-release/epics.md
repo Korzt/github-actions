@@ -1,7 +1,8 @@
 # v1 release: epics
 
-Source: [spec.md](spec.md). Status: In progress, 2026-12-01. E0, E2, E3 written, not yet
-run in CI. E1 blocked on Open questions 1–2. E4–E6 not started.
+Source: [spec.md](spec.md). Status: In progress, 2026-12-01. E0, E2, E3 merged (#1).
+E1 (Option B, branch-name tag), E4 and E5.3 (`release-smoke.yml`) written, awaiting review
+and CI. E1.6 (consumer spec) and E5.1–E5.2, E5.4–E5.5 not done. E6 waits on the consumer.
 
 Work on a branch (`v1-release`). Nothing is pushed, tagged or released without review.
 
@@ -85,9 +86,9 @@ epic everything else waits for; see "Order and dependencies").
 ## E1. Release branch and push rule (spec §1)
 
 **Required.** Option A was rejected on 2026-12-01: `bone-edge-analysis` stays on `master`,
-so the push rule must change before `v1`. **Blocked on** Open question 2 (the tag name),
-and Open question 1 narrowed to B or C. Recommended: Option B with the moving tag named
-after the branch, so it reads `:main` here and `:master` for `bone-edge-analysis`.
+so the push rule must change before `v1`. **Decided 2026-12-01:** Option B with the moving
+tag named after the default branch, so it reads `:main` here and `:master` for
+`bone-edge-analysis`.
 
 **Cross-spec impact** (review note 8): with a branch-name tag, `bone-edge-analysis`'s image
 is `:master`. Its spec now writes `<moving-tag>` (§1, §4.1, acceptance) until this is
