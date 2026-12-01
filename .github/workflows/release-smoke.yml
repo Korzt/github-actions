@@ -1,0 +1,17 @@
+name: Release smoke
+
+# Calls the published @v1 the way a consumer does, so a broken tag or ref shows
+# up here instead of in a consumer. Run it after moving v1.
+# The job is the README's usage snippet verbatim plus working-directory; any
+# other difference means the README is wrong.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ci:
+    uses: korzt/github-actions/.github/workflows/python.yml@v1
+    with:
+      working-directory: examples/python-app
+    permissions:
+      contents: read
