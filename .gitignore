@@ -1,6 +1,27 @@
+# Python
 __pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Tool caches and test output
 .pytest_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 coverage.json
-.venv/
+coverage.xml
+htmlcov/
+
+# Local secrets
+.env
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Scratch commit message (git commit -F COMMIT_MSG.txt)
+COMMIT_MSG.txt

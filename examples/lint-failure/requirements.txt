@@ -1,0 +1,4 @@
+# Fixture: fails only the lint gate (one F401). Tests pass with full coverage.
+# pytest is pinned like a consumer's, so test_app.py can check the template keeps it.
+# Excluded from any repo-root lint: it is meant to fail.
+pytest==8.1.1
