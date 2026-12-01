@@ -1,7 +1,8 @@
 # v1 release: spec
 
-Status: In progress, 2026-12-01. §2 and §3 merged (#1). §1, §4 and the smoke workflow from
-§5 written, awaiting review. Tagging not done.
+Status: In progress, 2026-12-01. §1–§4 and the smoke workflow from §5 merged (#1, #2);
+self-test green on `main` at `23e1574`. `v1.0.0` and `v1` tagged on `23e1574` and pushed.
+`release-smoke` green against `@v1`: v1 is released. Consumer row pending.
 
 ## Context
 
@@ -123,14 +124,14 @@ consumer's throwaway PR.
 
 ## Acceptance criteria
 
-- [ ] Push rule changed (Option B or C) so a `master` default branch pushes the image
-- [ ] `ruff` and `pytest-cov` pinned in `python.yml` and `check.sh`; `pytest` left to
+- [x] Push rule changed (Option B or C) so a `master` default branch pushes the image
+- [x] `ruff` and `pytest-cov` pinned in `python.yml` and `check.sh`; `pytest` left to
       consumers
-- [ ] Self-test proves both gates fail: coverage (existing) and lint (new)
-- [ ] Self-test green on `main`; run linked in the README via the badge
-- [ ] README covers usage, permissions, inputs/outputs, consumer requirements, behaviour
+- [x] Self-test proves both gates fail: coverage (existing) and lint (new)
+- [x] Self-test green on `main`; run linked in the README via the badge
+- [x] README covers usage, permissions, inputs/outputs, consumer requirements, behaviour
       notes, versioning and consumers
-- [ ] `v1.0.0` and `v1` tags pushed on the same commit
+- [x] `v1.0.0` and `v1` tags pushed on the same commit
 - [ ] `bone-edge-analysis` listed as a consumer (after its caller merges)
 
 ## Open questions (HUMAN)
