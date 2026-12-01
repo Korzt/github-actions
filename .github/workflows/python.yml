@@ -4,24 +4,33 @@ on:
   workflow_call:
     inputs:
       python-version:
+        description: Python version for setup-python
         type: string
         default: "3.12"
       working-directory:
+        description: Directory holding the app, its tests and its Dockerfile
         type: string
         default: "."
       install-command:
+        description: Installs the app's dependencies before tests run
         type: string
         default: pip install -r requirements.txt
       coverage-threshold:
+        description: Minimum total line coverage, percent
         type: number
         default: 70
       publish-image:
+        description: Build the Docker image, and push it to GHCR from main
         type: boolean
         default: false
       fail-on-gate:
+        description: Fail the run when the lint or coverage gate fails; false only reports it in the outputs
         type: boolean
         default: true
     outputs:
+      lint-passed:
+        description: Whether ruff check and ruff format --check both passed
+        value: ${{ jobs.lint.outputs.lint-passed }}
       coverage:
         description: Total line coverage, percent
         value: ${{ jobs.test.outputs.coverage }}
@@ -32,20 +41,58 @@ on:
 # No permissions block: jobs use whatever the caller grants, so consumers that
 # don't publish images don't have to grant packages: write.
 
+# Tool pins. Changing one is a minor release, since lint rules can tighten.
+# pytest is deliberately unpinned, so a consumer's own pin wins.
+# examples/python-app/check.sh repeats these; scripts/check-pins.sh checks they match.
+env:
+  RUFF_VERSION: "0.17.6"
+  PYTEST_COV_VERSION: "7.1.0"
+
 jobs:
   lint:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: ${{ inputs.working-directory }}
+    outputs:
+      lint-passed: ${{ steps.lint.outputs.lint-passed }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ inputs.python-version }}
-      - run: pip install ruff
-      - run: ruff check .
-      - run: ruff format --check .
+      - run: pip install "ruff==$RUFF_VERSION"
+      # Both checks always run, so one log shows every finding; the gate
+      # below decides whether the job fails.
+      - name: Ruff check
+        id: check
+        continue-on-error: true
+        run: ruff check .
+      - name: Ruff format
+        id: format
+        continue-on-error: true
+        run: ruff format --check .
+      - name: Check lint
+        id: lint
+        env:
+          CHECK: ${{ steps.check.outcome }}
+          FORMAT: ${{ steps.format.outcome }}
+        run: |
+          if [ "$CHECK" = success ] && [ "$FORMAT" = success ]; then
+            passed=true
+          else
+            passed=false
+          fi
+          echo "lint-passed=$passed" >> "$GITHUB_OUTPUT"
+          echo "ruff check: $CHECK, ruff format: $FORMAT"
+      - name: Enforce lint gate
+        if: inputs.fail-on-gate && steps.lint.outputs.lint-passed != 'true'
+        env:
+          CHECK: ${{ steps.check.outcome }}
+          FORMAT: ${{ steps.format.outcome }}
+        run: |
+          echo "::error::Lint failed (ruff check: ${CHECK}, ruff format: ${FORMAT})"
+          exit 1
 
   test:
     runs-on: ubuntu-latest
@@ -62,7 +109,8 @@ jobs:
           python-version: ${{ inputs.python-version }}
       - name: Install dependencies
         run: ${{ inputs.install-command }}
-      - run: pip install pytest pytest-cov
+      # Plain `pytest` is a no-op when install-command already installed one.
+      - run: pip install pytest "pytest-cov==$PYTEST_COV_VERSION"
       - run: pytest --cov=. --cov-report=term --cov-report=json:coverage.json
       - name: Check coverage
         id: coverage

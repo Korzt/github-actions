@@ -7,6 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Tool pins: same as python.yml (scripts/check-pins.sh checks they match).
+RUFF_VERSION=0.17.6
+PYTEST_COV_VERSION=7.1.0
+
 step() { echo "==> $1"; }
 
 # Absolute path first: when bash starts from cmd or Cmder, a bare `timeout`
@@ -66,7 +70,7 @@ else
     py="$tmpdir/venv/Scripts/python.exe"
 fi
 "$py" -m pip install --quiet --disable-pip-version-check \
-    -r requirements.txt ruff pytest pytest-cov
+    -r requirements.txt "ruff==$RUFF_VERSION" pytest "pytest-cov==$PYTEST_COV_VERSION"
 
 step "Lint"
 "$py" -m ruff check .

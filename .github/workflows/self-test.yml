@@ -9,6 +9,21 @@ permissions:
   contents: read
 
 jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/lint-workflows.sh
+
+  check-pins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/check-pins.sh
+
+  # Each fixture below passes or fails exactly one gate, and each assert job
+  # checks both gates, so an output stuck at one value can't hide a broken gate.
+
   sample-app:
     uses: ./.github/workflows/python.yml
     with:
@@ -17,6 +32,22 @@ jobs:
     permissions:
       contents: read
       packages: write
+
+  assert-sample-app-passes:
+    needs: sample-app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both gates passed
+        env:
+          LINT: ${{ needs.sample-app.outputs.lint-passed }}
+          PASSED: ${{ needs.sample-app.outputs.coverage-passed }}
+          COVERAGE: ${{ needs.sample-app.outputs.coverage }}
+        run: |
+          if [ "$LINT" != "true" ] || [ "$PASSED" != "true" ]; then
+            echo "::error::Expected both gates to pass, got lint-passed='$LINT', coverage-passed='$PASSED' (coverage ${COVERAGE}%)"
+            exit 1
+          fi
+          echo "Both gates passed: coverage ${COVERAGE}%"
 
   low-coverage:
     uses: ./.github/workflows/python.yml
@@ -30,6 +61,7 @@ jobs:
     steps:
       - name: Coverage gate caught the fixture
         env:
+          LINT: ${{ needs.low-coverage.outputs.lint-passed }}
           PASSED: ${{ needs.low-coverage.outputs.coverage-passed }}
           COVERAGE: ${{ needs.low-coverage.outputs.coverage }}
         run: |
@@ -37,4 +69,34 @@ jobs:
             echo "::error::Expected the coverage gate to fail, got coverage-passed='$PASSED' (coverage ${COVERAGE}%)"
             exit 1
           fi
+          if [ "$LINT" != "true" ]; then
+            echo "::error::Expected only the coverage gate to fail, but lint-passed='$LINT'"
+            exit 1
+          fi
           echo "Gate failed as expected: coverage ${COVERAGE}%"
+
+  lint-failure:
+    uses: ./.github/workflows/python.yml
+    with:
+      working-directory: examples/lint-failure
+      fail-on-gate: false
+
+  assert-lint-fails:
+    needs: lint-failure
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lint gate caught the fixture
+        env:
+          LINT: ${{ needs.lint-failure.outputs.lint-passed }}
+          PASSED: ${{ needs.lint-failure.outputs.coverage-passed }}
+          COVERAGE: ${{ needs.lint-failure.outputs.coverage }}
+        run: |
+          if [ "$LINT" != "false" ]; then
+            echo "::error::Expected the lint gate to fail, got lint-passed='$LINT'"
+            exit 1
+          fi
+          if [ "$PASSED" != "true" ]; then
+            echo "::error::Expected only the lint gate to fail, but coverage-passed='$PASSED' (coverage ${COVERAGE}%)"
+            exit 1
+          fi
+          echo "Gate failed as expected: lint-passed=false, coverage ${COVERAGE}%"
