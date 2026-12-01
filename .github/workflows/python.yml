@@ -169,9 +169,11 @@ jobs:
           branch_tag="${DEFAULT_BRANCH//[^a-zA-Z0-9_.-]/-}"
           sha_tag="sha-${GITHUB_SHA::7}"
           docker build -t "$image:$branch_tag" -t "$image:$sha_tag" .
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-          echo "BRANCH_TAG=$branch_tag" >> "$GITHUB_ENV"
-          echo "SHA_TAG=$sha_tag" >> "$GITHUB_ENV"
+          {
+            echo "IMAGE=$image"
+            echo "BRANCH_TAG=$branch_tag"
+            echo "SHA_TAG=$sha_tag"
+          } >> "$GITHUB_ENV"
       - name: Push to GHCR
         if: steps.push-rule.outputs.push == 'true'
         env:
