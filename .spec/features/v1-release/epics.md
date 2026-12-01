@@ -1,8 +1,10 @@
 # v1 release: epics
 
 Source: [spec.md](spec.md). Status: In progress, 2026-12-01. E0, E2, E3 merged (#1).
-E1 (Option B, branch-name tag), E4 and E5.3 (`release-smoke.yml`) written, awaiting review
-and CI. E1.6 (consumer spec) and E5.1–E5.2, E5.4–E5.5 not done. E6 waits on the consumer.
+E1.1–E1.5 (Option B, branch-name tag), E4 and E5.3 (`release-smoke.yml`) merged (#2).
+E5.1 done: self-test green on `main` at `23e1574`. E5.2 and E5.5 done: `v1.0.0` and `v1`
+on `23e1574`, pushed; `release-smoke` green against `@v1`. v1 is released. E1.6 (consumer
+spec) and E5.4 (optional) not done. E6 waits on the consumer.
 
 Work on a branch (`v1-release`). Nothing is pushed, tagged or released without review.
 
@@ -111,7 +113,7 @@ from `master` is misleading.
 
 **Acceptance**
 - [ ] PR run of the self-test: image built, not pushed, assertion green
-- [ ] Push to `main` after merge: image pushed with the moving tag and `sha-<7>`
+- [x] Push to `main` after merge: image pushed with the moving tag and `sha-<7>`
 - [ ] The decision is written down in both specs, including the consumer's image tag
 
 **Tests**: `assert-push-rule` (both event types). The `master` case can't run in this
@@ -140,7 +142,7 @@ anyone.
 - E2.5 README versioning section: "changing a pin is a minor release" (E4).
 
 **Acceptance**
-- [ ] `ruff` and `pytest-cov` pinned in `python.yml` and `check.sh`; `pytest` left unpinned
+- [x] `ruff` and `pytest-cov` pinned in `python.yml` and `check.sh`; `pytest` left unpinned
 - [ ] A consumer that pins its own pytest (e.g. `bone-edge-analysis`, 8.1.1) keeps that
       version in the test job log
 - [ ] `check-pins.sh` is green, and fails when either file is edited alone
@@ -173,10 +175,10 @@ test's pattern, and the `lint-passed` output is easier to add before v1 than aft
   root-level lint is ever added. Note it in the fixture's README until then.
 
 **Acceptance**
-- [ ] `assert-lint-fails` green; `lint-passed` true for `sample-app`, false for the fixture
-- [ ] With `fail-on-gate: true` (default), a lint failure still fails the job, which the
+- [x] `assert-lint-fails` green; `lint-passed` true for `sample-app`, false for the fixture
+- [x] With `fail-on-gate: true` (default), a lint failure still fails the job, which the
       `sample-app` path proves by not regressing
-- [ ] `low-coverage` still passes lint (otherwise its coverage assertion is muddied)
+- [x] `low-coverage` still passes lint (otherwise its coverage assertion is muddied)
 
 **Tests**: `assert-lint-fails`, plus the positive check on `sample-app`. Check
 `low-coverage`'s `lint-passed` too, so each fixture fails exactly one gate.
@@ -204,9 +206,9 @@ Can be drafted in parallel, but finalised after E1–E3, because it documents th
   appears in the README table. Run it as a self-test job.
 
 **Acceptance**
-- [ ] Every item in spec §4 is covered
+- [x] Every item in spec §4 is covered
 - [ ] `check-readme.sh` green, and fails when an input is added without docs
-- [ ] The usage block runs green against `@v1` (proven in E5)
+- [x] The usage block runs green against `@v1` (proven in E5)
 
 **Tests**: `check-readme.sh`. The usage block is proven by E5's smoke run, which is the
 README snippet verbatim plus one line, `working-directory: examples/python-app`.
@@ -229,9 +231,9 @@ README snippet verbatim plus one line, `working-directory: examples/python-app`.
 - E5.5 Verify: `git rev-parse v1^{commit}` equals `git rev-parse v1.0.0^{commit}`.
 
 **Acceptance**
-- [ ] Both tags on the same commit, on `origin`
-- [ ] `release-smoke` green against `@v1`
-- [ ] Badge in the README shows green
+- [x] Both tags on the same commit, on `origin`
+- [x] `release-smoke` green against `@v1`
+- [x] Badge in the README shows green
 
 **Tests**: `release-smoke.yml` and the tag check in E5.5.
 
