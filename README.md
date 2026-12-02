@@ -136,4 +136,4 @@ git push -f origin v1
 
 | Repo | Uses | CI |
 |---|---|---|
-| None yet | | |
+| [bone-edge-analysis](https://github.com/Korzt/bone-edge-analysis) | `python.yml@v1`: 70% coverage gate, image to GHCR, plus its own compose smoke job | [![CI](https://github.com/Korzt/bone-edge-analysis/actions/workflows/ci.yml/badge.svg)](https://github.com/Korzt/bone-edge-analysis/actions/workflows/ci.yml) |
