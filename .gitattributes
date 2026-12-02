@@ -1,2 +1,6 @@
 # Shell scripts run in Linux containers; CRLF endings break bash there.
 *.sh text eol=lf
+
+# The Gradle wrapper script runs in Linux containers too
+gradlew text eol=lf
+*.jar binary

@@ -128,3 +128,73 @@ jobs:
             exit 1
           fi
           echo "Gate failed as expected: lint-passed=false, coverage ${COVERAGE}%"
+
+  # jvm-node.yml: the sample passes the coverage gate and publishes both
+  # images (push rule as above); the fixture run fails the gate.
+
+  jvm-node-app:
+    uses: ./.github/workflows/jvm-node.yml
+    with:
+      backend-directory: examples/jvm-node-app/backend
+      frontend-directory: examples/jvm-node-app/frontend
+      publish-images: true
+    permissions:
+      contents: read
+      packages: write
+
+  assert-jvm-node-app-passes:
+    needs: jvm-node-app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate passed, push rule held
+        env:
+          PASSED: ${{ needs.jvm-node-app.outputs.coverage-passed }}
+          COVERAGE: ${{ needs.jvm-node-app.outputs.coverage }}
+          PUSHED: ${{ needs.jvm-node-app.outputs.images-pushed }}
+          EXPECTED: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          if [ "$PASSED" != "true" ]; then
+            echo "::error::Expected the coverage gate to pass, got coverage-passed='$PASSED' (coverage ${COVERAGE}%)"
+            exit 1
+          fi
+          if [ "$PUSHED" != "$EXPECTED" ]; then
+            echo "::error::Expected images-pushed='$EXPECTED' for $GITHUB_EVENT_NAME on $GITHUB_REF, got '$PUSHED'"
+            exit 1
+          fi
+          echo "Gate passed (coverage ${COVERAGE}%); images-pushed=$PUSHED as expected"
+
+  # Same sample, threshold it can't meet (the sample's main() is untested), no
+  # frontend: proves the gate fails and an empty frontend-directory is skipped.
+  jvm-low-coverage:
+    uses: ./.github/workflows/jvm-node.yml
+    with:
+      backend-directory: examples/jvm-node-app/backend
+      frontend-directory: ""
+      coverage-threshold: 100
+      fail-on-gate: false
+
+  assert-jvm-low-coverage-fails:
+    needs: jvm-low-coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Coverage gate caught the fixture
+        env:
+          PASSED: ${{ needs.jvm-low-coverage.outputs.coverage-passed }}
+          COVERAGE: ${{ needs.jvm-low-coverage.outputs.coverage }}
+          PUSHED: ${{ needs.jvm-low-coverage.outputs.images-pushed }}
+        run: |
+          if [ "$PASSED" != "false" ]; then
+            echo "::error::Expected the coverage gate to fail, got coverage-passed='$PASSED' (coverage ${COVERAGE}%)"
+            exit 1
+          fi
+          # A real number must still come through, or the gate wasn't evaluated.
+          if ! [[ "$COVERAGE" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+            echo "::error::Expected a coverage number, got '$COVERAGE'"
+            exit 1
+          fi
+          # publish-images is off here, so the output must still read 'false', not ''.
+          if [ "$PUSHED" != "false" ]; then
+            echo "::error::Expected images-pushed='false' with publish-images off, got '$PUSHED'"
+            exit 1
+          fi
+          echo "Gate failed as expected: coverage ${COVERAGE}% < 100%"

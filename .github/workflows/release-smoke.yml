@@ -15,3 +15,11 @@ jobs:
       working-directory: examples/python-app
     permissions:
       contents: read
+
+  jvm-node:
+    uses: korzt/github-actions/.github/workflows/jvm-node.yml@v1
+    with:
+      backend-directory: examples/jvm-node-app/backend
+      frontend-directory: examples/jvm-node-app/frontend
+    permissions:
+      contents: read
