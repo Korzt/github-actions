@@ -80,14 +80,30 @@ jobs:
             ${{ inputs.backend-directory }}/gradle/wrapper/gradle-wrapper.properties
       # A failing test fails here, whatever fail-on-gate says. Docker is on the
       # runner, so Testcontainers tests work.
+      # Maven Central rate-limits GitHub's shared runner IPs (HTTP 429), mostly
+      # on runs with a cold Gradle cache. Only that is retried, with backoff; a
+      # test failure or any other error fails at once.
       - name: Gradle
         env:
           TASKS: ${{ inputs.gradle-tasks }}
         run: |
           chmod +x gradlew
-          # Word splitting is intended: TASKS is a list of tasks.
-          # shellcheck disable=SC2086
-          ./gradlew --no-daemon $TASKS
+          log=$(mktemp)
+          for attempt in 1 2 3; do
+            status=0
+            # Word splitting is intended: TASKS is a list of tasks.
+            # shellcheck disable=SC2086
+            ./gradlew --no-daemon $TASKS 2>&1 | tee "$log" || status=${PIPESTATUS[0]}
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -q 'Received status code 429' "$log" || [ "$attempt" -eq 3 ]; then
+              exit "$status"
+            fi
+            wait=$((attempt * 30))
+            echo "::warning::Maven Central rate-limited the download (HTTP 429); retrying in ${wait}s (attempt $((attempt + 1)) of 3)"
+            sleep "$wait"
+          done
       - name: Check coverage
         id: coverage
         env:

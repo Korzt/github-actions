@@ -35,6 +35,18 @@ Work on a branch (`jvm-node`). Nothing is pushed, tagged or released without rev
       errors before the README section, 0 after)
 - [x] README section for `jvm-node.yml`
 
+## E3b. Maven Central rate limits (found on `main`)
+
+PR #5 merged (`9c77a64`); its PR self-test was green. The first `main` run failed one job,
+`jvm-node-app / backend`: Maven Central answered `429 Too Many Requests` for the JUnit and
+Testcontainers BOMs (cold Gradle cache on `main`). `jvm-low-coverage / backend` resolved the
+same dependencies in the same run, so it was transient; but GitHub's runners share IPs, so
+consumers would hit it too.
+
+- Fix: the Gradle step retries only when its log shows a 429 (3 attempts, 30 s and 60 s
+  backoff). Tested with a fake `gradlew` under `bash -eo pipefail`: 429-then-ok passes after
+  one retry; a test failure fails at once; persistent 429 fails after 3 attempts.
+
 ## E4. Release (spec §4)
 
 **Acceptance (needs pushes: review first)**

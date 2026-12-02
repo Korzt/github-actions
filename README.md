@@ -154,6 +154,9 @@ With `publish-images: true`, also grant `packages: write`, as for `python.yml`.
   `gradle-tasks` includes it (e.g. `check`).
 - **A failing test fails the run** whatever `fail-on-gate` says; only the coverage gate can
   be reported instead of enforced.
+- **Rate limits:** Maven Central sometimes answers GitHub's shared runners with HTTP 429.
+  When the Gradle log shows a 429, the step retries (up to 3 attempts, 30 s then 60 s
+  apart); any other failure fails at once.
 - **Images:** `ghcr.io/<owner>/<repo>/backend` and `.../frontend`, same tags (`:<default
   branch>`, `:sha-<7>`) and same push rule as `python.yml`. Built only when both test jobs
   succeed (a skipped frontend counts as success).
