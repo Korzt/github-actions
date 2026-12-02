@@ -1,0 +1,196 @@
+name: JVM + Node CI
+
+on:
+  workflow_call:
+    inputs:
+      java-version:
+        description: Java version for setup-java (Temurin)
+        type: string
+        default: "21"
+      node-version:
+        description: Node.js version for setup-node
+        type: string
+        default: "20"
+      backend-directory:
+        description: Directory holding the Gradle project (with gradlew) and its Dockerfile
+        type: string
+        default: "backend"
+      frontend-directory:
+        description: Directory holding the npm project (with package-lock.json) and its Dockerfile; empty skips the frontend
+        type: string
+        default: "frontend"
+      gradle-tasks:
+        description: Gradle tasks that run the tests and write the JaCoCo XML report
+        type: string
+        default: "test jacocoTestReport"
+      jacoco-report:
+        description: JaCoCo XML report, relative to backend-directory
+        type: string
+        default: "build/reports/jacoco/test/jacocoTestReport.xml"
+      frontend-test-command:
+        description: Runs the frontend tests after npm ci
+        type: string
+        default: "npm test"
+      coverage-threshold:
+        description: Minimum backend line coverage, percent
+        type: number
+        default: 70
+      publish-images:
+        description: Build both Docker images, and push them to GHCR on a push to the default branch
+        type: boolean
+        default: false
+      fail-on-gate:
+        description: Fail the run when the coverage gate fails; false only reports it in the outputs
+        type: boolean
+        default: true
+    outputs:
+      coverage:
+        description: Backend line coverage from the JaCoCo report, percent
+        value: ${{ jobs.backend.outputs.coverage }}
+      coverage-passed:
+        description: Whether backend coverage met the threshold
+        value: ${{ jobs.backend.outputs.coverage-passed }}
+      images-pushed:
+        description: Whether the images were pushed to GHCR; false when publish-images is off
+        value: ${{ jobs.images.outputs.images-pushed || 'false' }}
+
+# No permissions block: jobs use whatever the caller grants, so consumers that
+# don't publish images don't have to grant packages: write.
+# No tool pins: Gradle comes from the consumer's wrapper, JaCoCo and Vitest from
+# the consumer's own build files.
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.backend-directory }}
+    outputs:
+      coverage: ${{ steps.coverage.outputs.coverage }}
+      coverage-passed: ${{ steps.coverage.outputs.coverage-passed }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+          cache: gradle
+          cache-dependency-path: |
+            ${{ inputs.backend-directory }}/*.gradle*
+            ${{ inputs.backend-directory }}/gradle/wrapper/gradle-wrapper.properties
+      # A failing test fails here, whatever fail-on-gate says. Docker is on the
+      # runner, so Testcontainers tests work.
+      - name: Gradle
+        env:
+          TASKS: ${{ inputs.gradle-tasks }}
+        run: |
+          chmod +x gradlew
+          # Word splitting is intended: TASKS is a list of tasks.
+          # shellcheck disable=SC2086
+          ./gradlew --no-daemon $TASKS
+      - name: Check coverage
+        id: coverage
+        env:
+          REPORT: ${{ inputs.jacoco-report }}
+          THRESHOLD: ${{ inputs.coverage-threshold }}
+        run: |
+          python3 - <<'EOF'
+          import os, sys
+          import xml.etree.ElementTree as ET
+          report = os.environ["REPORT"]
+          if not os.path.exists(report):
+              sys.exit(f"::error::No JaCoCo XML report at {report}: check gradle-tasks and jacoco-report")
+          # The report-level LINE counter is the total (package counters are children).
+          counter = next(c for c in ET.parse(report).getroot().findall("counter") if c.get("type") == "LINE")
+          missed, covered = int(counter.get("missed")), int(counter.get("covered"))
+          pct = 100.0 * covered / (missed + covered) if missed + covered else 0.0
+          threshold = float(os.environ["THRESHOLD"])
+          passed = pct >= threshold
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"coverage={pct:.1f}\n")
+              out.write(f"coverage-passed={str(passed).lower()}\n")
+          print(f"Line coverage {pct:.1f}% ({covered}/{missed + covered} lines, threshold {threshold:g}%): {'pass' if passed else 'FAIL'}")
+          EOF
+      - name: Enforce coverage gate
+        if: inputs.fail-on-gate && steps.coverage.outputs.coverage-passed != 'true'
+        env:
+          COVERAGE: ${{ steps.coverage.outputs.coverage }}
+          THRESHOLD: ${{ inputs.coverage-threshold }}
+        run: |
+          echo "::error::Coverage ${COVERAGE}% is below the ${THRESHOLD}% threshold"
+          exit 1
+
+  frontend:
+    if: inputs.frontend-directory != ''
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.frontend-directory }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.frontend-directory }}/package-lock.json
+      - run: npm ci
+      - name: Test
+        run: ${{ inputs.frontend-test-command }}
+
+  images:
+    needs: [backend, frontend]
+    # The frontend job is skipped when frontend-directory is empty; a skipped
+    # need is fine, a failed one is not.
+    if: >-
+      always() && inputs.publish-images
+      && needs.backend.result == 'success'
+      && (needs.frontend.result == 'success' || needs.frontend.result == 'skipped')
+    runs-on: ubuntu-latest
+    outputs:
+      images-pushed: ${{ steps.push-rule.outputs.push }}
+    steps:
+      - uses: actions/checkout@v5
+      # Push only on a push to the caller's default branch (main, master, ...),
+      # never on PRs or other branches. Same rule as python.yml.
+      - name: Decide push
+        id: push-rule
+        env:
+          PUSH: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        run: |
+          echo "push=$PUSH" >> "$GITHUB_OUTPUT"
+          echo "Push images: $PUSH (event: $GITHUB_EVENT_NAME, ref: $GITHUB_REF)"
+      - name: Build images
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BACKEND: ${{ inputs.backend-directory }}
+          FRONTEND: ${{ inputs.frontend-directory }}
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          # Moving tag named after the default branch; characters Docker
+          # doesn't allow in a tag (e.g. '/') become '-'.
+          branch_tag="${DEFAULT_BRANCH//[^a-zA-Z0-9_.-]/-}"
+          sha_tag="sha-${GITHUB_SHA::7}"
+          images=()
+          build() { # build NAME DIRECTORY
+            docker build -t "$repo/$1:$branch_tag" -t "$repo/$1:$sha_tag" "$2"
+            images+=("$repo/$1")
+          }
+          build backend "$BACKEND"
+          if [ -n "$FRONTEND" ]; then
+            build frontend "$FRONTEND"
+          fi
+          {
+            echo "IMAGES=${images[*]}"
+            echo "BRANCH_TAG=$branch_tag"
+            echo "SHA_TAG=$sha_tag"
+          } >> "$GITHUB_ENV"
+      - name: Push to GHCR
+        if: steps.push-rule.outputs.push == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in $IMAGES; do
+            docker push "$image:$BRANCH_TAG"
+            docker push "$image:$SHA_TAG"
+          done
